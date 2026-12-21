@@ -1,7 +1,6 @@
 #version 300 es
 precision highp float;
 
-in vec2 v_uv;
 out vec4 fragColor;
 
 uniform vec2 u_resolution;
@@ -30,7 +29,7 @@ vec3 hash33Grad(vec3 p) {
   return length(h) > 0.0001 ? normalize(h) : vec3(1.0, 0.0, 0.0);
 }
 
-// --- 3D Perlin Noise ([-1, 1]) ---
+// perlin noise in 3d
 float perlin3D(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
@@ -38,6 +37,7 @@ float perlin3D(vec3 p) {
   // Quintic smoothstep interpolation
   vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 
+  // calculate the hash values at the corners of each cell
   float n000 = dot(hash33Grad(i + vec3(0.0, 0.0, 0.0)), f - vec3(0.0, 0.0, 0.0));
   float n100 = dot(hash33Grad(i + vec3(1.0, 0.0, 0.0)), f - vec3(1.0, 0.0, 0.0));
   float n010 = dot(hash33Grad(i + vec3(0.0, 1.0, 0.0)), f - vec3(0.0, 1.0, 0.0));
@@ -47,6 +47,7 @@ float perlin3D(vec3 p) {
   float n011 = dot(hash33Grad(i + vec3(0.0, 1.0, 1.0)), f - vec3(0.0, 1.0, 1.0));
   float n111 = dot(hash33Grad(i + vec3(1.0, 1.0, 1.0)), f - vec3(1.0, 1.0, 1.0));
 
+  // lerp em
   float nx00 = mix(n000, n100, u.x);
   float nx10 = mix(n010, n110, u.x);
   float nx01 = mix(n001, n101, u.x);
@@ -58,7 +59,7 @@ float perlin3D(vec3 p) {
   return mix(nxy0, nxy1, u.z) * 1.15;
 }
 
-// --- 3D Worley / Cellular Noise ([0, 1], cell-boundary / filament shape) ---
+// worley noise
 float worley3D(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
@@ -69,6 +70,7 @@ float worley3D(vec3 p) {
   for (int z = -1; z <= 1; z++) {
     for (int y = -1; y <= 1; y++) {
       for (int x = -1; x <= 1; x++) {
+        // get nearest neighbor
         vec3 neighbor = vec3(float(x), float(y), float(z));
         vec3 pt = hash33(i + neighbor);
         vec3 diff = neighbor + pt - f;
@@ -86,7 +88,7 @@ float worley3D(vec3 p) {
   return clamp(f2 - f1, 0.0, 1.0);
 }
 
-// --- Unbounded / Smoothly Fading Volume Density Field ---
+// sample the density in the field
 float sampleDensity(vec3 p) {
   vec3 q = p;
   q.xz *= rot(u_time * 0.35);
@@ -103,14 +105,14 @@ float sampleDensity(vec3 p) {
   return density * 3.4;
 }
 
-// --- Henyey-Greenstein Phase Function ---
+// phase function
 float phaseHG(float cosTheta, float g) {
   float g2 = g * g;
   float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 0.0001);
   return (1.0 - g2) / (4.0 * PI * pow(denom, 1.5));
 }
 
-// --- March from Interior Point to Light Source for Shadow / Beer Optical Depth ---
+// march from point in volume to shadow
 float lightTransmittance(vec3 startPos, vec3 lightDir, vec3 sigma) {
   const int LIGHT_STEPS = 20;
   const float LIGHT_STEP_SIZE = 0.11;
@@ -131,8 +133,9 @@ float lightTransmittance(vec3 startPos, vec3 lightDir, vec3 sigma) {
   return exp(-avgSigma * opticalDepth);
 }
 
-// --- Main Ray Marcher (Solid Blue Background) ---
+// marcher
 void main() {
+  // calculate uv
   vec2 uv = (gl_FragCoord.xy * 2.0 - u_resolution.xy) / min(u_resolution.x, u_resolution.y);
 
   vec3 ro = vec3(0.0, 0.0, 3.8);
